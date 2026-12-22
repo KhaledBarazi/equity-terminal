@@ -28,3 +28,9 @@ Optional AI note: set `ANTHROPIC_API_KEY` (paid API). Do not commit the key, and
 2. Free: at https://share.streamlit.io sign in with GitHub, create an app, pick the repo and `app.py`.
    Paid, always on: at https://render.com choose New > Blueprint and pick the repo (`render.yaml` does the rest).
 3. A custom domain (e.g. yourname.com) is bought from a domain registrar and added in Render's settings.
+
+## Validation
+`pip install ta && python tools/validate.py` checks RSI/MACD against the `ta` library and tests the signals on 10 years of daily data.
+Run on 21 Dec 2026, 15 assets: RSI and MACD matched after warm-up. Zones held 45.5% of the time against 46.6% for random
+levels at similar distances, so **no evidence the zones predict anything**. 10 bars after RSI below 30 averaged +0.38%,
+against +1.14% for all days. Samples overlap and the tickers were hand-picked, so treat these as rough.

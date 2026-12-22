@@ -6,7 +6,7 @@ import streamlit as st
 from plotly.subplots import make_subplots
 from streamlit_searchbox import st_searchbox
 
-from terminal import analytics, data, levels, search, style, summary, valuation
+from terminal import analytics, data, indicators, levels, search, style, summary, valuation
 
 st.set_page_config(page_title="Equity Research Terminal", page_icon="📈", layout="wide", initial_sidebar_state="collapsed")
 st.markdown(style.CSS, unsafe_allow_html=True)
@@ -159,13 +159,21 @@ def chart_section(ticker, crypto):
         fig.add_shape(type="line", x0=px.index[0], x1=end, y0=level, y1=level, line=dict(color=style.AMBER, width=2), editable=True, row=1, col=1)
         found.append({"Level": "Your level", "From": level, "To": level})
     polish(fig, 640)
-    fig.update_layout(margin_r=120, xaxis_rangeslider_visible=False, dragmode="pan", newshape=dict(line=dict(color=style.ACCENT, width=2)))
+    fig.update_layout(margin_r=110, xaxis_rangeslider_visible=False, dragmode="pan", newshape=dict(line=dict(color=style.ACCENT, width=2)))
     if not crypto:  # hide nights and weekends
         breaks = [dict(bounds=["sat", "mon"])]
         if frames[frame] != "1d" and not ("." in ticker and not ticker.endswith(".TO")):
             breaks.append(dict(bounds=[16, 9.5], pattern="hour"))
         fig.update_xaxes(rangebreaks=breaks)
-    st.plotly_chart(fig, width="stretch", theme=None, config={"displaylogo": False, "scrollZoom": True,
+    plot, side = st.columns([5, 1.25])
+    side.markdown(
+        style.signal(f"RSI · {frame}", indicators.read_rsi(indicators.rsi(full.Close).iloc[-1]),
+                     "Relative Strength Index (14 candles). Above 70 is called overbought, below 30 oversold. A strong trend can stay there for a long time.")
+        + style.signal(f"MACD · {frame}", indicators.read_macd(full.Close),
+                       "Compares a 12 and 26 candle average. Bullish means the MACD line is above its 9 candle signal line. It reacts late."),
+        unsafe_allow_html=True)
+    side.caption("Describes recent price movement, not a buy or sell signal. In our 10-year daily test, these readings and the chart zones showed no reliable edge.")
+    plot.plotly_chart(fig, width="stretch", theme=None, config={"displaylogo": False, "scrollZoom": True,
                     "modeBarButtonsToAdd": ["drawline", "drawrect", "eraseshape"]})
     note = "Use the toolbar above the chart to draw your own lines and boxes; drag a shape to move it. Drawings reset when settings change. "
     if not crypto and frames[frame] in ("8h", "12h"):

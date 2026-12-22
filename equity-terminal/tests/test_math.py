@@ -82,3 +82,17 @@ def test_search_suggests_from_first_letter():
     symbols = [s for _, s in search.suggest("A", lookup=lambda t: [])]
     assert "AAPL" in symbols and "AMZN" in symbols
     assert "BTC-USD" in [s for _, s in search.suggest("bit", lookup=lambda t: [])]
+
+
+def test_rsi_extremes_and_labels():
+    from terminal import indicators
+    rising = pd.Series(np.arange(100.0, 160.0))
+    assert indicators.rsi(rising).iloc[-1] == 100
+    assert indicators.read_rsi(indicators.rsi(rising[::-1]).iloc[-1])[0] == "Oversold"
+    assert indicators.read_rsi(50.0)[0] == "Neutral"
+
+
+def test_macd_direction():
+    from terminal import indicators
+    close = pd.Series(np.r_[np.linspace(200, 100, 80), np.linspace(100, 180, 40)])
+    assert indicators.read_macd(close)[0] == "Bullish momentum"

@@ -59,6 +59,14 @@ def cards(items):
     return f'<div class="grid">{html}</div>'
 
 
+def signal(title, reading, tip):
+    label, tone, detail = reading
+    color = {"good": UP, "bad": DOWN, "warn": AMBER, "neutral": "#475569"}[tone]
+    return (f'<div class="card" tabindex="0" style="margin-bottom:12px"><div class="label">{escape(title)} ⓘ</div>'
+            f'<div class="value" style="color:{color};font-size:1.15rem">{escape(label)}</div>'
+            f'<div class="read">{escape(detail)}</div><div class="tip">{escape(tip)}</div></div>')
+
+
 def hero(info, ticker, price, prev, low, high):
     name = escape(str(info.get("longName") or info.get("shortName") or ticker))
     chips = "".join(f'<span class="chip">{escape(str(x))}</span>'
