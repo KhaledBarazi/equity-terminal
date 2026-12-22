@@ -6,7 +6,7 @@ import streamlit as st
 from plotly.subplots import make_subplots
 from streamlit_searchbox import st_searchbox
 
-from terminal import analytics, data, fallback, indicators, levels, search, style, summary, valuation
+from terminal import analytics, data, fallback, forecasts, indicators, levels, search, style, summary, valuation
 
 st.set_page_config(page_title="Equity Research Terminal", page_icon="📈", layout="wide", initial_sidebar_state="collapsed")
 st.markdown(style.CSS, unsafe_allow_html=True)
@@ -16,6 +16,7 @@ history = st.cache_data(ttl=900, show_spinner=False)(data.history)
 candles = st.cache_data(ttl=900, show_spinner=False)(data.candles)
 statements = st.cache_data(ttl=86400, show_spinner=False)(data.statements)
 news = st.cache_data(ttl=1800, show_spinner=False)(data.news)
+analyst = st.cache_data(ttl=21600, show_spinner=False)(forecasts.fetch)
 lookup = st.cache_data(ttl=86400, show_spinner=False)(search.remote)
 ai_note = st.cache_data(ttl=86400, show_spinner=False)(summary.llm_note)
 
@@ -94,7 +95,7 @@ prev = info.get("previousClose") or (float(close.iloc[-2]) if len(close) > 1 els
 year = px[px.index >= px.index[-1] - pd.DateOffset(years=1)]
 st.markdown(style.hero(info, ticker, price, prev, float(year.Low.min()), float(year.High.max())), unsafe_allow_html=True)
 
-links = ["Chart"] + (["Ratios", "Valuation", "Peers"] if stock else []) + ["Risk", "Backtest", "News"]
+links = ["Chart"] + (["Ratios", "Valuation", "Peers", "Forecasts"] if stock else []) + ["Risk", "Backtest", "News"]
 st.markdown('<div class="nav">' + "".join(f'<a href="#{x.lower()}" target="_self">{x}</a>' for x in links) + "</div>",
             unsafe_allow_html=True)
 
@@ -200,6 +201,78 @@ def chart_section(ticker, crypto):
 chart_section(ticker, crypto)
 
 
+def forecast_section(a, ticker, price, info, px):
+    t = a["targets"]
+    if t:
+        st.markdown("**12-month price targets**")
+        show([("Lowest target", None, num(t.get("low"))), ("Average target", None, num(t.get("mean"))),
+              ("Highest target", None, num(t.get("high"))),
+              ("Upside to average", None, pct(t["mean"] / price - 1 if t.get("mean") else None))])
+    r = a["ratings"]
+    if r is not None:
+        now = r.iloc[0]
+        labels = {"strongBuy": "Strong buy", "buy": "Buy", "hold": "Hold", "sell": "Sell", "strongSell": "Strong sell"}
+        fig = go.Figure(go.Bar(x=[now[k] for k in labels], y=list(labels.values()), orientation="h",
+                               marker_color=[style.UP, "#5cc4a4", "#94a3b8", "#f08c8f", style.DOWN]))
+        fig.update_yaxes(autorange="reversed")
+        fig.update_layout(title="Number of analysts by rating")
+        st.plotly_chart(polish(fig, 260), width="stretch", theme=None)
+
+    st.markdown("**Earnings preview**")
+    e, rev = a["eps"], a["revenue"]
+    # estimates and the target history can be in another currency than a non-US listing (e.g. SHOP.TO)
+    estimate_currency = e["currency"].iloc[0] if e is not None and "currency" in e else None
+    mixed = (estimate_currency != info.get("currency", "USD")) if estimate_currency else "." in ticker
+    if mixed:
+        st.info(f"Analyst estimates are not in this listing's trading currency, so scenarios and the price target backtest are off.")
+    if a["earnings"] is not None:
+        upcoming = a["earnings"][a["earnings"]["Reported EPS"].isna()].index
+        upcoming = [d for d in upcoming if d.date() >= pd.Timestamp.now(tz=d.tz).date()]
+        if upcoming:
+            st.markdown(f"Next report expected **{min(upcoming):%B %d, %Y}** (dates can change).")
+    if e is not None and rev is not None:
+        names = {"0q": "Current quarter", "+1q": "Next quarter", "0y": "Current year", "+1y": "Next year"}
+        table = pd.DataFrame({"EPS low": e["low"], "EPS average": e["avg"], "EPS high": e["high"],
+                              "Revenue average": rev["avg"], "Revenue growth": rev["growth"]}).rename(index=names)
+        st.dataframe(table.style.format({"EPS low": num, "EPS average": num, "EPS high": num,
+                                         "Revenue average": big, "Revenue growth": pct}), width="stretch")
+        watch = [f"**Revenue** against the {big(rev.loc['0q', 'avg'])} consensus for the current quarter.",
+                 f"**Earnings per share** against {num(e.loc['0q', 'avg'])}. Check whether a beat comes from sales or one-off items."]
+        if info.get("grossMargins"):
+            watch.append(f"**Gross margin** against {pct(info['grossMargins'])}: a drop can outweigh a sales beat.")
+        watch.append("**Guidance:** management's outlook often moves the price more than the quarter itself.")
+        st.markdown("What to watch:\n" + "\n".join(f"- {w}" for w in watch))
+    table = forecasts.scenarios(price, e.loc["+1y"]) if not mixed and e is not None and "+1y" in e.index else None
+    if table is not None:
+        st.markdown("**Bull, base and bear scenarios** (next fiscal year)")
+        st.dataframe(table.style.format({"Earnings per share": num, "P/E used": num, "Implied price": num, "vs. today": pct}),
+                     hide_index=True, width="stretch")
+        st.caption("Uses the lowest, average and highest analyst earnings, with today's multiple moved down or up 15%. "
+                   "The 15% is our assumption. These are illustrations, not probabilities.")
+
+    st.markdown("**Backtest: how accurate were they?**")
+    if a["earnings"] is not None and a["prices"] is not None:
+        rec = forecasts.earnings_record(a["earnings"], a["prices"])
+        if len(rec):
+            beats = rec[rec.Beat]
+            st.markdown(f"Earnings beat the estimate in **{len(beats)} of {len(rec)}** reports. "
+                        f"The stock still **fell after {(beats['Price move'] < 0).sum()} of those beats**. "
+                        f"Typical move on results: **±{rec['Price move'].abs().median():.1%}**.")
+            with st.expander("Every report"):
+                st.dataframe(rec.style.format({"Estimate": num, "Actual": num, "Price move": pct}), hide_index=True, width="stretch")
+    if not mixed and a["history"] is not None and a["prices"] is not None:
+        rec = forecasts.target_record(a["history"], a["prices"], a["splits"])
+        if len(rec) >= 20:
+            st.markdown(f"Across **{len(rec):,}** price targets issued at least a year before the latest price:")
+            show([("Right direction", None, pct(rec.direction.mean())), ("Always guessing up", None, pct(rec.rose.mean())),
+                  ("Target touched within a year", None, pct(rec.reached.mean())),
+                  ("Typical miss after a year", None, pct(rec.error.median())), ("Miss if you assumed no change", None, pct(rec.naive.median()))])
+            st.caption("Compare analysts with the simple guesses: they help only if their direction beats 'always up' and their miss beats 'no change'. "
+                       "Targets overlap in time, cover one stock and come from Yahoo's records, so this is a rough check.")
+        else:
+            st.caption("Too few year-old price targets to judge accuracy.")
+
+
 # ---------- company sections ----------
 if stock:
     st.subheader("Ratios", anchor="ratios")
@@ -290,6 +363,19 @@ if stock:
                 st.markdown("**Implied share price** (this company is left out of the medians)")
                 st.dataframe(implied.style.format({"Peer median": num, "Implied price": num, "vs. market": pct}), hide_index=True, width="stretch")
             st.download_button("Download comps CSV", table.to_csv(index=False), f"{ticker}_comps.csv")
+
+
+    st.subheader("Forecasts", anchor="forecasts")
+    st.caption("What Wall Street analysts expect, an earnings preview, and how accurate past forecasts were.")
+    if st.toggle("Load analyst forecasts", False, help="Off by default to save data requests"):
+        try:
+            with st.spinner("Loading analyst data"):
+                a = analyst(ticker)
+        except Exception as e:
+            a = None
+            st.warning(f"Analyst data is unavailable right now ({e}). Try again later.")
+        if a:
+            forecast_section(a, ticker, price, info, px)
 
 
 # ---------- risk, backtest, news ----------

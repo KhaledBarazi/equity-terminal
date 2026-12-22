@@ -96,3 +96,27 @@ def test_macd_direction():
     from terminal import indicators
     close = pd.Series(np.r_[np.linspace(200, 100, 80), np.linspace(100, 180, 40)])
     assert indicators.read_macd(close)[0] == "Bullish momentum"
+
+
+def test_target_record_adjusts_splits_and_scores_direction():
+    from terminal import forecasts
+    idx = pd.bdate_range("2023-01-02", periods=600)
+    prices = pd.Series(np.linspace(10, 16, 600), index=idx)
+    history = pd.DataFrame({"currentPriceTarget": [120.0], "Firm": ["X"]}, index=[idx[50]])
+    out = forecasts.target_record(history, prices, pd.Series([10.0], index=[idx[400]]))
+    assert out.target.iloc[0] == 12 and out.direction.iloc[0] and out.reached.iloc[0]
+
+
+def test_earnings_move_uses_next_session_for_after_close_reports():
+    from terminal import forecasts
+    idx = pd.bdate_range("2025-01-06", periods=4)
+    prices = pd.Series([100.0, 100, 110, 110], index=idx)
+    e = pd.DataFrame({"EPS Estimate": [1.0], "Reported EPS": [1.2]}, index=[idx[1] + pd.Timedelta(hours=16)])
+    out = forecasts.earnings_record(e, prices)
+    assert out["Price move"].iloc[0] == pytest.approx(.1) and out.Beat.iloc[0]
+
+
+def test_scenarios_base_case_is_todays_price():
+    from terminal import forecasts
+    out = forecasts.scenarios(100, {"low": 4, "avg": 5, "high": 6}).set_index("Scenario")
+    assert out.loc["Base", "Implied price"] == 100 and out.loc["Bear", "Implied price"] < 100 < out.loc["Bull", "Implied price"]
