@@ -230,7 +230,7 @@ if stock:
         st.info("DCF needs positive free cash flow and a share count. This company does not have both.")
     else:
         debt, cash = info.get("totalDebt") or 0, info.get("totalCash") or 0
-        base_wacc = valuation.wacc(info.get("beta") or 1.0, info.get("marketCap") or price * shares, debt, rf=rf)
+        base_wacc = valuation.wacc(info.get("beta") or stats.get("Beta") or 1.0, info.get("marketCap") or price * shares, debt, rf=rf)
         rev = data.revenue_history(stm)
         hist_g = (rev.iloc[0] / rev.iloc[-1]) ** (1 / (len(rev) - 1)) - 1 if rev is not None and len(rev) > 1 and rev.iloc[-1] > 0 else .05
         c = st.columns(3)
