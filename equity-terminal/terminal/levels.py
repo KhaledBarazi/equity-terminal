@@ -21,8 +21,8 @@ def pivots(px, width=5):
     return highs, lows
 
 
-def support_resistance(px, width=5, per_side=3):
-    """Cluster pivot prices within 1 ATR; keep the nearest levels touched at least twice."""
+def support_resistance(px, width=5, per_side=3, min_touches=2):
+    """Cluster pivot prices within 1 ATR; keep the nearest levels with enough touches."""
     highs, lows = pivots(px, width)
     prices = sorted([px["High"].iloc[i] for i in highs] + [px["Low"].iloc[i] for i in lows])
     if not prices:
@@ -35,7 +35,7 @@ def support_resistance(px, width=5, per_side=3):
         else:
             groups.append([p])
     zones = [{"low": float(min(g)), "high": float(max(g)), "touches": len(g),
-              "kind": "Support" if np.mean(g) < last else "Resistance"} for g in groups if len(g) >= 2]
+              "kind": "Support" if np.mean(g) < last else "Resistance"} for g in groups if len(g) >= min_touches]
     out = []
     for kind in ("Support", "Resistance"):
         side = sorted((z for z in zones if z["kind"] == kind), key=lambda z: abs((z["low"] + z["high"]) / 2 - last))

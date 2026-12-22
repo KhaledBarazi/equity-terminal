@@ -5,22 +5,22 @@ import pandas as pd
 DAYS = 252
 
 
-def risk_stats(close, bench, rf=0.043):
+def risk_stats(close, bench, rf=0.043, days=DAYS):
     px = pd.concat([close, bench], axis=1, join="inner").dropna()
     px.columns = ["a", "b"]
     r = px.pct_change().dropna()
     a, b = r["a"], r["b"]
-    years = len(a) / DAYS
+    years = len(a) / days
     cagr = (px["a"].iloc[-1] / px["a"].iloc[0]) ** (1 / years) - 1
-    excess = a - rf / DAYS
+    excess = a - rf / days
     downside = np.sqrt((np.minimum(excess, 0) ** 2).mean())
     beta = a.cov(b) / b.var()
     var95 = -a.quantile(0.05)
-    return {"CAGR": cagr, "Volatility": a.std() * np.sqrt(DAYS),
-            "Sharpe": excess.mean() / a.std() * np.sqrt(DAYS),
-            "Sortino": excess.mean() / downside * np.sqrt(DAYS) if downside else np.nan,
+    return {"CAGR": cagr, "Volatility": a.std() * np.sqrt(days),
+            "Sharpe": excess.mean() / a.std() * np.sqrt(days),
+            "Sortino": excess.mean() / downside * np.sqrt(days) if downside else np.nan,
             "Max drawdown": drawdown(px["a"]).min(), "Beta": beta,
-            "Alpha (ann.)": (excess.mean() - beta * (b - rf / DAYS).mean()) * DAYS,
+            "Alpha (ann.)": (excess.mean() - beta * (b - rf / days).mean()) * days,
             "1-day VaR 95%": var95, "1-day CVaR 95%": -a[a <= -var95].mean()}
 
 

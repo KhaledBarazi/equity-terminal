@@ -32,6 +32,19 @@ def rule_note(info, stats):
     return bull, bear
 
 
+def paragraph(name, price, change, stats, bull, bear):
+    """A readable overview written from the numbers, no AI key needed."""
+    text = f"**{name}** last traded at {price:,.2f}" + (f", {'up' if change >= 0 else 'down'} {abs(change):.2%} on the day. " if change is not None else ". ")
+    if stats:
+        text += (f"Over the selected history it returned {stats['CAGR']:.1%} a year with {stats['Volatility']:.0%} volatility, "
+                 f"and its worst fall was {abs(stats['Max drawdown']):.0%}. ")
+    if bull:
+        text += "In its favour: " + "; ".join(x[0].lower() + x[1:] for x in bull) + ". "
+    if bear:
+        text += "To watch: " + "; ".join(x[0].lower() + x[1:] for x in bear) + "."
+    return text
+
+
 def llm_note(ticker, facts, headlines):
     if not os.getenv("ANTHROPIC_API_KEY"):
         return None

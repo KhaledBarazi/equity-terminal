@@ -67,3 +67,18 @@ def test_uptrend_line_is_not_broken_by_closes():
     px = _bars(100 + 0.2 * i + 5 * np.sin(i * 2 * np.pi / 30))
     line = next(t for t in levels.trendlines(px) if t["kind"] == "Uptrend")
     assert line["y1"] > line["y0"] and line["y1"] <= px.Close.iloc[-1] + 2
+
+
+def test_stock_candles_never_span_two_sessions():
+    from terminal import data
+    idx = pd.DatetimeIndex([f"2026-01-0{d} {h}:30" for d in (5, 6) for h in (9, 10, 11, 12, 13, 14, 15)])
+    h = pd.DataFrame({"Open": 1.0, "High": 2.0, "Low": .5, "Close": 1.5, "Volume": 1}, index=idx)
+    assert len(data.resample(h, 4, False)) == 4 and len(data.resample(h, 12, False)) == 2
+    assert data.resample(h, 4, False).Volume.tolist() == [4, 3, 4, 3]
+
+
+def test_search_suggests_from_first_letter():
+    from terminal import search
+    symbols = [s for _, s in search.suggest("A", lookup=lambda t: [])]
+    assert "AAPL" in symbols and "AMZN" in symbols
+    assert "BTC-USD" in [s for _, s in search.suggest("bit", lookup=lambda t: [])]

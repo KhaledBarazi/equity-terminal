@@ -4,3 +4,4 @@ plotly>=6
 pandas>=2.2
 numpy>=1.26
 anthropic
+streamlit-searchbox>=0.1.20

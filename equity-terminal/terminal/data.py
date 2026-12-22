@@ -52,6 +52,34 @@ def history(ticker, period="5y"):
     return h
 
 
+def candles(ticker, timeframe, crypto=False):
+    """OHLCV bars for '1h', '4h', '8h', '12h' or '1d'. Hourly data only goes back about two years."""
+    if timeframe == "1d":
+        return history(ticker, "5y")
+    h = retry(lambda: yf.Ticker(ticker).history(period="730d", interval="1h", auto_adjust=True))
+    if h.empty:
+        raise ValueError(f"No hourly data for '{ticker}'.")
+    h.index = h.index.tz_localize(None) if not crypto else h.index.tz_convert("UTC").tz_localize(None)
+    return resample(h, int(timeframe[:-1]), crypto)
+
+
+def resample(h, hours, crypto):
+    """Combine hourly bars. Stock bars never span two sessions; crypto trades around the clock."""
+    agg = {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}
+    h = h[list(agg)]
+    if hours == 1:
+        return h
+    if crypto:
+        return h.resample(f"{hours}h").agg(agg).dropna()
+    stamp = pd.Series(h.index, index=h.index)
+    day = h.index.normalize()
+    bucket = (stamp - stamp.groupby(day).transform("first")) // pd.Timedelta(hours=hours)
+    keys = [day, bucket.to_numpy()]
+    out = h.groupby(keys).agg(agg)
+    out.index = pd.DatetimeIndex(stamp.groupby(keys).first().to_numpy())
+    return out
+
+
 def statements(ticker):
     t = yf.Ticker(ticker)
     out = retry(lambda: {"income": t.income_stmt, "cash": t.cashflow})
