@@ -7,10 +7,11 @@ from terminal import analytics, data, levels, style, summary, valuation
 
 st.set_page_config(page_title="Equity Research Terminal", layout="wide")
 st.markdown(style.CSS, unsafe_allow_html=True)
-company = st.cache_data(ttl=300, show_spinner=False)(data.company)
-history = st.cache_data(ttl=300, show_spinner=False)(data.history)
-statements = st.cache_data(ttl=3600, show_spinner=False)(data.statements)
-news = st.cache_data(ttl=600, show_spinner=False)(data.news)
+# long caches keep the number of Yahoo requests low; all visitors share them
+company = st.cache_data(ttl=3600, show_spinner=False)(data.company)
+history = st.cache_data(ttl=900, show_spinner=False)(data.history)
+statements = st.cache_data(ttl=86400, show_spinner=False)(data.statements)
+news = st.cache_data(ttl=1800, show_spinner=False)(data.news)
 
 pct = lambda v: "n/a" if v is None or pd.isna(v) else f"{v:.1%}"
 num = lambda v: "n/a" if v is None or pd.isna(v) else f"{v:,.2f}"
@@ -45,18 +46,27 @@ with st.sidebar:
 
 try:
     with st.spinner(f"Loading {ticker}"):
-        info, px = company(ticker), history(ticker, period)
-        bench_px = history(bench, period)
+        px = history(ticker, period)
 except Exception as e:
-    st.error(f"Could not load data: {e}")
+    st.error(f"Could not load prices for {ticker}: {e}")
     st.stop()
+try:
+    info = company(ticker)
+except Exception as e:
+    info = {"longName": ticker}
+    st.warning(f"Company data is unavailable ({e}). Price charts still work; ratios and valuations may show n/a.")
+try:
+    bench_px = history(bench, period)
+except Exception as e:
+    bench_px = None
+    st.warning(f"Benchmark unavailable ({e}), so risk statistics are hidden.")
 
 close = px["Close"]
 price = info.get("currentPrice") or float(close.iloc[-1])
-prev = info.get("previousClose")
-stats = analytics.risk_stats(close, bench_px["Close"], rf)
+prev = info.get("previousClose") or (float(close.iloc[-2]) if len(close) > 1 else None)
+stats = analytics.risk_stats(close, bench_px["Close"], rf) if bench_px is not None else {}
 
-year = history(ticker, "1y")
+year = px[px.index >= px.index[-1] - pd.DateOffset(years=1)]
 st.markdown(style.hero(info, ticker, price, prev, float(year.Low.min()), float(year.High.max())), unsafe_allow_html=True)
 if info.get("financialCurrency") and info.get("financialCurrency") != info.get("currency"):
     st.caption(f"Reports in {info['financialCurrency']}, trades in {info.get('currency')}: EV multiples and DCF are hidden to avoid mixing currencies.")
@@ -179,7 +189,8 @@ with tabs[2]:
 
 with tabs[3]:
     rows, failed, other = [], [], []
-    for p in dict.fromkeys(x.strip().upper() for x in peers_text.split(",") if x.strip()):
+    load = st.toggle("Load peer data", False, help="Off by default to save data requests")
+    for p in dict.fromkeys(x.strip().upper() for x in peers_text.split(",") if load and x.strip()):
         if p == ticker:
             continue
         try:
@@ -194,7 +205,7 @@ with tabs[3]:
     if other:
         st.warning(f"Different sector from {ticker}: {', '.join(other)}. Change the peers in the sidebar before relying on implied prices.")
     if not rows:
-        st.info("Add peer tickers in the sidebar.")
+        st.info("Add peer tickers in the sidebar and switch on Load peer data.")
     else:
         peers = pd.DataFrame(rows)
         table = pd.concat([pd.DataFrame([valuation.comps_row(ticker, info)]), peers], ignore_index=True)

@@ -1,6 +1,19 @@
 """Market data from Yahoo Finance (unofficial API, quotes may be delayed)."""
+import time
+
 import pandas as pd
 import yfinance as yf
+from yfinance.exceptions import YFRateLimitError
+
+
+def retry(call, waits=(2, 5)):
+    """Try again after a short pause when Yahoo rate limits us."""
+    for wait in waits:
+        try:
+            return call()
+        except YFRateLimitError:
+            time.sleep(wait)
+    return call()
 
 
 def _row(frame, *names):
@@ -17,7 +30,7 @@ def _row(frame, *names):
 
 def company(ticker):
     t = yf.Ticker(ticker)
-    info = t.info or {}
+    info = retry(lambda: t.info) or {}
     if not (info.get("longName") or info.get("shortName")):
         raise ValueError(f"No company data for '{ticker}'. Check the symbol (e.g. AAPL, SHOP.TO) and your connection.")
     return drop_mixed_currency(info)
@@ -32,7 +45,7 @@ def drop_mixed_currency(info):
 
 
 def history(ticker, period="5y"):
-    h = yf.Ticker(ticker).history(period=period, auto_adjust=True)
+    h = retry(lambda: yf.Ticker(ticker).history(period=period, auto_adjust=True))
     if h.empty:
         raise ValueError(f"No price history for '{ticker}'.")
     h.index = h.index.tz_localize(None).normalize()
@@ -41,7 +54,10 @@ def history(ticker, period="5y"):
 
 def statements(ticker):
     t = yf.Ticker(ticker)
-    return {"income": t.income_stmt, "balance": t.balance_sheet, "cash": t.cashflow}
+    out = retry(lambda: {"income": t.income_stmt, "cash": t.cashflow})
+    if out["income"].empty and out["cash"].empty:
+        raise ValueError("no statements returned")  # raising keeps the empty result out of the cache
+    return out
 
 
 def fcf_history(stm):
