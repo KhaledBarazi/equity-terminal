@@ -28,11 +28,14 @@ def _row(frame, *names):
     return None
 
 
-def company(ticker):
-    t = yf.Ticker(ticker)
-    info = retry(lambda: t.info) or {}
-    if not (info.get("longName") or info.get("shortName")):
-        raise ValueError(f"No company data for '{ticker}'. Check the symbol (e.g. AAPL, SHOP.TO) and your connection.")
+def company(ticker, waits=(1, 3, 0)):
+    for wait in waits:  # Yahoo sometimes answers with nothing instead of an error
+        info = retry(lambda: yf.Ticker(ticker).info) or {}
+        if info.get("longName") or info.get("shortName"):
+            break
+        time.sleep(wait)
+    else:
+        raise ValueError("Yahoo sent no company details just now. Refresh in a few minutes")
     return drop_mixed_currency(info)
 
 
