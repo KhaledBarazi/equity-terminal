@@ -6,7 +6,7 @@ import streamlit as st
 from plotly.subplots import make_subplots
 from streamlit_searchbox import st_searchbox
 
-from terminal import analytics, data, indicators, levels, search, style, summary, valuation
+from terminal import analytics, data, fallback, indicators, levels, search, style, summary, valuation
 
 st.set_page_config(page_title="Equity Research Terminal", page_icon="📈", layout="wide", initial_sidebar_state="collapsed")
 st.markdown(style.CSS, unsafe_allow_html=True)
@@ -64,8 +64,19 @@ except Exception as e:
 try:
     info = company(ticker)
 except Exception as e:
-    info = {"longName": ticker}
-    st.warning(f"Company data is unavailable ({e}). Price charts still work; some numbers may show n/a.")
+    info = {"longName": search.POPULAR.get(ticker, ticker)}
+    derived = {}
+    if "." not in ticker and "-" not in ticker:  # other listings may report in another currency
+        try:
+            derived = fallback.derive(float(px["Close"].iloc[-1]), statements(ticker))
+        except Exception:
+            pass
+    if derived.get("marketCap"):
+        info.update(derived)
+        st.info("Yahoo's company summary is unavailable, so ratios are calculated from the latest annual statements "
+                "(fiscal year, not trailing 12 months; assumes US dollar reporting). Forward P/E is not available.")
+    else:
+        st.warning(f"Company data is unavailable ({e}). Price charts still work; some numbers may show n/a.")
 
 crypto = info.get("quoteType") == "CRYPTOCURRENCY" or ticker.endswith("-USD")
 stock = not crypto and info.get("quoteType", "EQUITY") == "EQUITY"

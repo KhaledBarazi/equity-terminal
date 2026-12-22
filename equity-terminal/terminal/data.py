@@ -85,7 +85,7 @@ def resample(h, hours, crypto):
 
 def statements(ticker):
     t = yf.Ticker(ticker)
-    out = retry(lambda: {"income": t.income_stmt, "cash": t.cashflow})
+    out = retry(lambda: {"income": t.income_stmt, "balance": t.balance_sheet, "cash": t.cashflow})
     if out["income"].empty and out["cash"].empty:
         raise ValueError("no statements returned")  # raising keeps the empty result out of the cache
     return out
